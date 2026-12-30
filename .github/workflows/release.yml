@@ -46,6 +46,7 @@ jobs:
     needs: appimage
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -56,6 +57,7 @@ jobs:
       - name: Create or update GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"
           TITLE="media-creator release $(date -u +%F) ${GITHUB_SHA::7}"
