@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APPDIR="${APPDIR:?APPDIR is required}"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}/ojuny-media-creator/nix"
+NP_LOCATION="$DATA"
+STATE="$DATA/.nix-portable"
+STORE="$STATE/nix/store"
+TOOLS="$APPDIR/usr/bin/tools"
+BWRAP="$TOOLS/bwrap"
+PROOT="$TOOLS/proot"
+BUSYBOX="$TOOLS/busybox"
+NIX_STORE_BIN="@nixStoreBin@"
+
+mkdir -p "$STATE/nix/var/nix" "$STATE/conf" "$STATE/empty"
+
+if [ ! -f "$STATE/initialized" ]; then
+  mkdir -p "$STATE"
+  zstd -d -c "$APPDIR/usr/lib/ojuny-media-creator/store.tar.zst" | tar -xf - -C "$STATE"
+fi
+
+cat > "$STATE/conf/nix.conf" <<'EOF'
+build-users-group =
+experimental-features = nix-command flakes
+sandbox = false
+EOF
+
+export NIX_CONF_DIR="$STATE/conf"
+export NP_LOCATION="$NP_LOCATION"
+export OJUNY_MEDIA_CREATOR_HOST_STORE="$STORE"
+
+is_bwrap() {
+  "$BWRAP" --bind "$STATE/empty" / --dev-bind /dev /dev --proc /proc \
+    --bind "$TOOLS" /tools --bind "$STATE/nix" /nix \
+    -- /tools/busybox true >/dev/null 2>&1
+}
+
+if is_bwrap; then
+  RUNTIME=bwrap
+else
+  RUNTIME=proot
+fi
+
+run_ns() {
+  local -a args
+  local p name
+  if [ "$RUNTIME" = "bwrap" ]; then
+    args=("$BWRAP" --bind "$STATE/empty" / --dev-bind /dev /dev --proc /proc)
+    for p in /*; do
+      name="${p#/}"
+      case "$name" in
+        nix|dev|proc) continue ;;
+      esac
+      if [ -e "$p" ]; then
+        args+=(--bind "$p" "$p")
+      fi
+    done
+    args+=(--bind "$STATE/nix" /nix -- "$@")
+    "${args[@]}"
+  else
+    args=("$PROOT" -r "$STATE/empty" -b /dev:/dev -b /proc:/proc)
+    for p in /*; do
+      name="${p#/}"
+      case "$name" in
+        nix|dev|proc) continue ;;
+      esac
+      if [ -e "$p" ]; then
+        args+=(-b "$p:$p")
+      fi
+    done
+    args+=(-b "$STATE/nix:/nix")
+    args+=("$@")
+    "${args[@]}"
+  fi
+}
+
+if [ ! -f "$STATE/initialized" ]; then
+  run_ns "$NIX_STORE_BIN" --load-db < "$APPDIR/usr/lib/ojuny-media-creator/registration"
+  touch "$STATE/initialized"
+fi
+
+exec_placeholder() {
+  run_ns "@appExe@" "$@"
+}
+
+exec_placeholder "$@"

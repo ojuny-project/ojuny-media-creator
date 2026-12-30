@@ -1,0 +1,40 @@
+#!/bin/sh
+set -eu
+
+if [ -z "${APPDIR:-}" ]; then
+  SELF="$0"
+  case "$SELF" in
+    */*) APPDIR="${SELF%/*}" ;;
+    *) APPDIR="." ;;
+  esac
+  APPDIR="$(cd "$APPDIR" && pwd)"
+fi
+export APPDIR
+TOOLS="$APPDIR/usr/bin/tools"
+PATH="$TOOLS:$PATH"
+export PATH
+
+UID_VALUE="$("$TOOLS/id" -u)"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+SOCKET="$RUNTIME_DIR/ojuny-media-creator-${UID_VALUE}.sock"
+rm -f "$SOCKET"
+
+"$APPDIR/usr/bin/ojuny-media-creator-helper" broker \
+  --socket "$SOCKET" \
+  --helper "$APPDIR/usr/bin/ojuny-media-creator-helper" \
+  --bwrap "$TOOLS/bwrap" &
+BROKER_PID=$!
+cleanup() {
+  kill "$BROKER_PID" 2>/dev/null || true
+  rm -f "$SOCKET"
+}
+trap cleanup EXIT INT TERM
+export OJUNY_MEDIA_CREATOR_BROKER_SOCKET="$SOCKET"
+
+set +e
+"$TOOLS/bash" "$APPDIR/usr/bin/ojuny-media-creator-run" "$@"
+STATUS=$?
+set -e
+cleanup
+trap - EXIT INT TERM
+exit "$STATUS"

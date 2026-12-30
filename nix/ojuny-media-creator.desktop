@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Ojuny Media Creator
+Comment=Build Ojuny install media and write it to USB devices
+Exec=ojuny-media-creator
+Icon=ojuny-media-creator
+Terminal=false
+Type=Application
+Categories=System;Utility;
+StartupNotify=true
