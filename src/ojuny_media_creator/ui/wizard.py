@@ -8,6 +8,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk
 
 from ..core.settings import default_unattended, get_value, set_value
+from ..core.templates import get_template, template_choices
 from ..core.unattended import validate_values
 
 
@@ -88,6 +89,7 @@ class UnattendedWizard(Adw.Window):
         self.pages = []
         self.summary_group = None
         self.summary_list = None
+        self.template_group = None
 
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
@@ -236,23 +238,24 @@ class UnattendedWizard(Adw.Window):
         for key, value in initial.items():
             if key != "template":
                 set_value(values, key, value)
-        template = initial.get("template") or ""
+        template_id = initial.get("template_id") or "mainline"
 
         group = self._page(
             "template",
             "Template",
-            "Choose whether the unattended image carries the bundled Ojuny template or a custom template repository.",
-            {"mode", "template", "templateBranch"},
+            "Choose the Ojuny base template or a custom template repository to install.",
+            {"template", "templateBranch"},
         )
+        self.template_group = group
         self._choice(
             group,
-            "mode",
-            "Template source",
-            [("Bundled Ojuny template", "bundled"), ("Custom template repository", "custom")],
-            values["mode"],
+            "_template",
+            "Base template",
+            template_choices(liveimg=False),
+            template_id,
         )
-        self._entry(group, "template", "Template repository", template)
-        self._entry(group, "templateBranch", "Template branch", values.get("templateBranch") or "")
+        self._entry(group, "template", "Custom template repository", initial.get("template") or "")
+        self._entry(group, "templateBranch", "Template branch", initial.get("templateBranch") or "")
 
         group = self._page(
             "account",
@@ -471,9 +474,27 @@ class UnattendedWizard(Adw.Window):
     def _collect(self):
         result = {}
         for key in self.controls:
-            if key in ("_disk_mode", "_disk_path"):
+            if key in (
+                "_disk_mode",
+                "_disk_path",
+                "_template",
+                "template",
+                "templateBranch",
+            ):
                 continue
             set_value(result, key, self._control_value(key))
+        template_id = self._control_value("_template")
+        template = get_template(template_id)
+        if template_id == "mainline":
+            result["mode"] = "bundled"
+            result["template"] = ""
+        else:
+            result["mode"] = "custom"
+            if template_id == "custom":
+                result["template"] = (self._control_value("template") or "").strip()
+            else:
+                result["template"] = (template.flake if template else "") or ""
+        result["templateBranch"] = "main" if template_id != "mainline" else ""
         disk_mode = self._control_value("_disk_mode")
         if disk_mode == "manual":
             result["disk"] = (self._control_value("_disk_path") or "").strip()
@@ -488,9 +509,17 @@ class UnattendedWizard(Adw.Window):
     def _update_visibility(self):
         if not self.controls:
             return
-        mode = self._control_value("mode")
-        self._set_visible("template", mode == "custom")
-        self._set_visible("templateBranch", mode == "custom")
+        template_id = self._control_value("_template")
+        template = get_template(template_id)
+        self._set_visible("template", template_id == "custom")
+        self._set_visible("templateBranch", False)
+        if self.template_group is not None and template is not None:
+            description = template.description
+            if not template.available:
+                description += " This template is not available yet."
+            elif template_id == "custom":
+                description += " Enter the template flake repository and optional branch."
+            self.template_group.set_description(description)
         self._set_visible("_disk_path", self._control_value("_disk_mode") == "manual")
         self._set_visible("encryption.passphrase", bool(self._control_value("encryption.enable")))
         home_mode = self._control_value("home.mode")
@@ -531,11 +560,23 @@ class UnattendedWizard(Adw.Window):
         if index > 0:
             self.stack.set_visible_child_name(self.pages[index - 1]["name"])
 
+    def _validation_errors(self):
+        values = self._collect()
+        errors = validate_values(values)
+        template_id = self._control_value("_template")
+        template = get_template(template_id)
+        if template is None:
+            errors["template"] = "choose a template"
+        elif not template.available:
+            errors["template"] = f"{template.name} has no template yet"
+        elif template_id == "custom" and not values.get("template"):
+            errors["template"] = "a custom template repository is required"
+        return values, errors
+
     def _next(self, _button):
         name = self.stack.get_visible_child_name()
         index, page = self._page_by_name(name)
-        values = self._collect()
-        errors = validate_values(values)
+        values, errors = self._validation_errors()
         if index == len(self.pages) - 1:
             if errors:
                 self._show_error("; ".join(f"{key}: {value}" for key, value in errors.items()))
@@ -559,8 +600,12 @@ class UnattendedWizard(Adw.Window):
             self.summary_list.remove(child)
         values = self._collect()
         get = lambda key: get_value(values, key)
+        template = get_template(self._control_value("_template"))
+        template_name = template.name if template else "unknown"
+        if get("template"):
+            template_name += f" · {get('template')}"
         items = [
-            ("Template", f"{get('mode')}" + (f" · {get('template')}" if get("template") else "")),
+            ("Template", template_name),
             (
                 "Account",
                 f"{get('username')} ({get('fullName')}) · shell {get('shell') or 'template default'}",

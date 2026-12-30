@@ -217,6 +217,31 @@ Live image is not an installer product. It is built from the pinned
 
 ## Build flows
 
+### Template catalog
+
+The base template dropdown lists every upstream Ojuny template plus a custom
+template repository option:
+
+- Mainline
+- Pro (no template yet)
+- Obunny (no template yet)
+- Minimal
+- Console
+- Home server
+- Modular server
+- Fleet controller (no template yet)
+- CI server
+- Pentest server (no template yet)
+- Cluster
+- Custom template
+
+Unavailable entries remain visible so their descriptions can be read, but their
+selection is rejected when continuing. The custom option requires a template
+repository and accepts an optional branch. Selecting an upstream template maps
+to its repository flake and uses custom installation mode; Mainline maps to the
+bundled mode. Pro, Obunny, Fleet controller and Pentest server are marked
+unavailable until their template repositories publish flakes.
+
 ### Attended ISO
 
 1. The user selects `Attended`.
@@ -242,13 +267,17 @@ exit code.
 ### Unattended ISO
 
 1. The user selects `Unattended`.
-2. The dialog selects the product and an available unattended variant.
+2. The product selector is skipped: unattended always uses the mainline Ojuny
+   installer. The dialog selects only an available unattended installer variant.
 3. The dialog opens a multi-page wizard modeled on the nix-connect deploy
    wizard: Template, Account, Locale and keyboard, Target disk and storage,
    Home drive, Advanced, and Review.
-4. Each page validates its own fields before the wizard advances. The final
+4. The Template page selects any base template from the dropdown or a custom
+   template repository. The mainline Ojuny installer installs that template
+   through its template override.
+5. Each page validates its own fields before the wizard advances. The final
    Review page validates all fields and starts the build.
-5. The build runs with a generated settings flake and the same output link
+6. The build runs with a generated settings flake and the same output link
    handling as attended ISOs.
 
 The wizard uses native GTK/Adwaita preference rows: dropdowns for enumerated
@@ -332,19 +361,24 @@ missing ISO creates no entry and reports the cause in the dialog and log.
 ### Settings
 
 The live-image setup uses the same multi-page wizard pattern as unattended:
-Template, Account, Storage and Review. It exposes the settings supported by
-`ojuny-liveimg`:
+Template, Account, Storage and Review. Its template dropdown offers only the
+desktop templates: Mainline, Pro, Obunny, Console and Custom template. Pro and
+Obunny remain unavailable until their template repositories publish flakes. The
+Console template ships the `flake.modules.nixos.liveimg-base` module needed by
+`ojuny-liveimg`.
 
-- Builtin template or custom template flake and branch.
+It exposes the settings supported by `ojuny-liveimg`:
+
+- Desktop template or custom template flake and branch.
 - Account name, full name, password and hostname.
 - Total size, root size and home size.
 - Automatic sizing from a USB device dropdown.
 
 The wizard uses native Adwaita preference rows, dropdowns for enumerated
 choices, aligned switch-free controls and conditional template repository and
-branch fields for custom mode. Selecting a USB device fills the size fields from
-its capacity and the Review page shows the resulting split. Manual size entry
-remains available.
+branch fields for custom selection. Selecting a USB device fills the size fields
+from its capacity and the Review page shows the resulting split. Manual size
+entry remains available.
 
 Custom templates are used as-is unless user fields are supplied. The builtin
 template requires a user because its default account has no password.

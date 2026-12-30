@@ -192,24 +192,22 @@ class MainWindow(Adw.ApplicationWindow):
         self.start_build(f"Attended {product.name} {variant.label}", work)
 
     def on_unattended(self):
-        def after_product(key):
-            if key is None:
-                return
-            product = PRODUCTS_BY_KEY[key]
-            if not product.variants:
-                self.show_error("Unattended", f"{product.name} has no unattended installer")
-                return
+        def show_variant():
+            product = PRODUCTS_BY_KEY["ojuny"]
             self.choose_variant(
                 product,
                 "unattended",
-                lambda variant_key: self.open_unattended(product, product.variants[variant_key]),
+                lambda variant_key: self.open_unattended(
+                    product, product.variants[variant_key]
+                ),
             )
 
-        self.choose_product("unattended", after_product)
+        self.ensure_availability(show_variant)
 
     def open_unattended(self, product, variant):
         initial = default_unattended()
         initial["template"] = ""
+        initial["template_id"] = "mainline"
 
         def on_submit(values):
             def work(on_output, cancel):

@@ -12,6 +12,7 @@ from ..core.liveimg import (
     format_gib,
     validate_live_image_config,
 )
+from ..core.templates import get_template, template_choices
 
 
 class LiveImageWizard(Adw.Window):
@@ -25,6 +26,7 @@ class LiveImageWizard(Adw.Window):
         self.controls = {}
         self.pages = []
         self.summary_list = None
+        self.template_group = None
 
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
@@ -199,23 +201,23 @@ class LiveImageWizard(Adw.Window):
                 self.controls[key][1].set_text(value)
 
     def _build_pages(self, initial):
-        template = initial.get("template") or ""
-        template_mode = "custom" if template else "builtin"
+        template_id = initial.get("template_id") or "mainline"
 
         group = self._page(
             "template",
             "Template",
-            "Use the bundled Ojuny template or a custom template repository.",
+            "Choose a desktop Ojuny template or a custom template repository for the live image.",
             {"template", "branch"},
         )
+        self.template_group = group
         self._choice(
             group,
-            "_template_mode",
-            "Template source",
-            [("Bundled Ojuny template", "builtin"), ("Custom template repository", "custom")],
-            template_mode,
+            "_template",
+            "Template",
+            template_choices(liveimg=True),
+            template_id,
         )
-        self._entry(group, "template", "Template repository", template)
+        self._entry(group, "template", "Custom template repository", initial.get("template") or "")
         self._entry(group, "branch", "Template branch", initial.get("branch") or "")
 
         group = self._page(
@@ -266,9 +268,19 @@ class LiveImageWizard(Adw.Window):
         for key in ("username", "fullname", "password", "hostname", "size", "rootSize", "homeSize"):
             if key in self.controls:
                 result[key] = self._control_value(key)
-        mode = self._control_value("_template_mode")
-        result["template"] = (self._control_value("template") or "").strip() if mode == "custom" else ""
-        result["branch"] = (self._control_value("branch") or "").strip() if mode == "custom" else ""
+        template_id = self._control_value("_template")
+        template = get_template(template_id)
+        if template_id == "mainline":
+            result["template"] = ""
+        elif template_id == "custom":
+            result["template"] = (self._control_value("template") or "").strip()
+        else:
+            result["template"] = (template.flake if template else "") or ""
+        result["branch"] = (
+            (self._control_value("branch") or "").strip()
+            if template_id != "mainline"
+            else ""
+        )
         auto_device = self._control_value("_auto_device")
         result["autoDevice"] = auto_device
         if auto_device:
@@ -286,11 +298,19 @@ class LiveImageWizard(Adw.Window):
             self.controls[key][1].set_visible(bool(visible))
 
     def _update_visibility(self):
-        if "_template_mode" not in self.controls:
+        if "_template" not in self.controls:
             return
-        custom = self._control_value("_template_mode") == "custom"
-        self._set_visible("template", custom)
-        self._set_visible("branch", custom)
+        template_id = self._control_value("_template")
+        template = get_template(template_id)
+        self._set_visible("template", template_id == "custom")
+        self._set_visible("branch", template_id != "mainline")
+        if self.template_group is not None and template is not None:
+            description = template.description
+            if not template.available:
+                description += " This template is not available yet."
+            elif template_id == "custom":
+                description += " Enter the template flake repository and optional branch."
+            self.template_group.set_description(description)
 
     def _page_by_name(self, name):
         for index, page in enumerate(self.pages):
@@ -319,11 +339,23 @@ class LiveImageWizard(Adw.Window):
         if index > 0:
             self.stack.set_visible_child_name(self.pages[index - 1]["name"])
 
+    def _validation_errors(self):
+        values = self._collect()
+        errors = validate_live_image_config(build_live_image_config(values))
+        template_id = self._control_value("_template")
+        template = get_template(template_id)
+        if template is None:
+            errors["template"] = "choose a template"
+        elif not template.available:
+            errors["template"] = f"{template.name} has no template yet"
+        elif template_id == "custom" and not values.get("template"):
+            errors["template"] = "a custom template repository is required"
+        return values, errors
+
     def _next(self, _button):
         name = self.stack.get_visible_child_name()
         index, page = self._page_by_name(name)
-        values = self._collect()
-        errors = validate_live_image_config(build_live_image_config(values))
+        values, errors = self._validation_errors()
         if index == len(self.pages) - 1:
             if errors:
                 self._show_error("; ".join(f"{key}: {value}" for key, value in errors.items()))
@@ -346,7 +378,10 @@ class LiveImageWizard(Adw.Window):
                 break
             self.summary_list.remove(child)
         values = self._collect()
-        template = values.get("template") or "bundled template"
+        selected = get_template(self._control_value("_template"))
+        template = selected.name if selected else "unknown"
+        if values.get("template"):
+            template += f" · {values['template']}"
         if values.get("branch"):
             template += f" ({values['branch']})"
         auto_device = values.get("autoDevice") or "manual sizes"
