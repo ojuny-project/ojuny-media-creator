@@ -77,7 +77,16 @@ class MainWindow(Adw.ApplicationWindow):
         root.append(self.build_section)
         root.append(Gtk.Separator())
         root.append(self.paned)
-        self.set_content(root)
+        header = Adw.HeaderBar()
+        header.set_title_widget(Adw.WindowTitle(title="Ojuny Media Creator"))
+        try:
+            header.set_decoration_layout(":minimize,maximize,close")
+        except Exception:
+            pass
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(header)
+        toolbar.set_content(root)
+        self.set_content(toolbar)
         self.connect("close-request", self._close)
         self.refresh()
         self.update_actions()

@@ -14,6 +14,13 @@ NIX_STORE_BIN="@nixStoreBin@"
 
 mkdir -p "$STATE/nix/var/nix" "$STATE/conf" "$STATE/empty"
 
+rm -rf "$STATE/empty/homeless-shelter"
+cat > "$STATE/empty/nix-clean-homeless" <<EOF
+#!/bin/sh
+"$TOOLS/rm" -rf /homeless-shelter
+EOF
+chmod +x "$STATE/empty/nix-clean-homeless"
+
 if [ ! -f "$STATE/initialized" ]; then
   mkdir -p "$STATE"
   zstd -d -c "$APPDIR/usr/lib/ojuny-media-creator/store.tar.zst" | tar -xf - -C "$STATE"
@@ -23,6 +30,7 @@ cat > "$STATE/conf/nix.conf" <<'EOF'
 build-users-group =
 experimental-features = nix-command flakes
 sandbox = false
+post-build-hook = /nix-clean-homeless
 EOF
 
 export NIX_CONF_DIR="$STATE/conf"
