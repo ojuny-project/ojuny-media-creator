@@ -15,29 +15,25 @@ SEED_ID="@appExe@"
 
 mkdir -p "$STATE/nix/var/nix" "$STATE/conf" "$STATE/empty"
 
+chmod u+w "$STATE/empty"
 rm -rf "$STATE/empty/homeless-shelter"
-cat > "$STATE/empty/nix-clean-homeless" <<'EOF'
-#!/bin/sh
-if command -v rm >/dev/null 2>&1; then
-  rm -rf /homeless-shelter
-  exit 0
-fi
-for candidate in /usr/bin/rm /bin/rm /run/current-system/sw/bin/rm; do
-  if [ -x "$candidate" ]; then
-    "$candidate" -rf /homeless-shelter
-    exit 0
+mkdir -p "$STATE/empty/dev" "$STATE/empty/proc" "$STATE/empty/nix" "$STATE/empty/tools"
+for p in /*; do
+  name="${p#/}"
+  case "$name" in
+    nix|dev|proc|tools) continue ;;
+  esac
+  if [ -d "$p" ]; then
+    mkdir -p "$STATE/empty/$name"
+  elif [ -e "$p" ]; then
+    : > "$STATE/empty/$name"
   fi
 done
-exit 0
-EOF
-chmod +x "$STATE/empty/nix-clean-homeless"
 
 cat > "$STATE/conf/nix.conf" <<'EOF'
 build-users-group =
 experimental-features = nix-command flakes
 sandbox = false
-pre-build-hook = /nix-clean-homeless
-post-build-hook = /nix-clean-homeless
 EOF
 
 export NIX_CONF_DIR="$STATE/conf"
@@ -45,7 +41,7 @@ export NP_LOCATION="$NP_LOCATION"
 export OJUNY_MEDIA_CREATOR_HOST_STORE="$STORE"
 
 is_bwrap() {
-  "$BWRAP" --bind "$STATE/empty" / --dev-bind /dev /dev --proc /proc \
+  "$BWRAP" --ro-bind "$STATE/empty" / --dev-bind /dev /dev --proc /proc \
     --bind "$TOOLS" /tools --bind "$STATE/nix" /nix \
     -- /tools/busybox true >/dev/null 2>&1
 }
@@ -54,13 +50,14 @@ if is_bwrap; then
   RUNTIME=bwrap
 else
   RUNTIME=proot
+  chmod 555 "$STATE/empty"
 fi
 
 run_ns() {
   local -a args
   local p name
   if [ "$RUNTIME" = "bwrap" ]; then
-    args=("$BWRAP" --bind "$STATE/empty" / --dev-bind /dev /dev --proc /proc)
+    args=("$BWRAP" --ro-bind "$STATE/empty" / --dev-bind /dev /dev --proc /proc)
     for p in /*; do
       name="${p#/}"
       case "$name" in
