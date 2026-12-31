@@ -44,6 +44,15 @@ LOG_CSS = b"""
   background-color: @view_bg_color;
   color: @view_fg_color;
 }
+paned.log-paned > separator {
+  min-height: 10px;
+  background-color: @borders;
+  border-radius: 5px;
+  margin: 4px 16px;
+}
+paned.log-paned > separator:hover {
+  background-color: @accent_bg_color;
+}
 """
 
 _CSS_INSTALLED = False

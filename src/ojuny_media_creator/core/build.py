@@ -15,7 +15,7 @@ from .liveimg import (
     validate_live_image_config,
 )
 from .log import BuildCancelled, StreamRunner
-from .paths import host_system
+from .paths import host_system, portable_store_root
 from .settings import validate_unattended
 from .unattended import (
     build_settings,
@@ -29,6 +29,15 @@ from .availability import resolve_nix
 
 class BuildError(RuntimeError):
     pass
+
+
+def clear_portable_homeless():
+    store = portable_store_root()
+    if store is None:
+        return
+    target = store.parent.parent / "empty" / "homeless-shelter"
+    if target.exists():
+        shutil.rmtree(target, ignore_errors=True)
 
 
 def iso_build_argv(flake, attribute, system, out_link, nom="nom"):
@@ -141,6 +150,7 @@ class BuildEngine:
         )
 
     def _run(self, argv, on_output=None, cancel_event=None, cwd=None):
+        clear_portable_homeless()
         return self.runner.run(argv, on_output=on_output, cancel_event=cancel_event, cwd=cwd)
 
     def build_attended(self, product, variant, on_output=None, cancel_event=None):

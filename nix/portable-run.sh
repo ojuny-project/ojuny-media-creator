@@ -16,9 +16,19 @@ SEED_ID="@appExe@"
 mkdir -p "$STATE/nix/var/nix" "$STATE/conf" "$STATE/empty"
 
 rm -rf "$STATE/empty/homeless-shelter"
-cat > "$STATE/empty/nix-clean-homeless" <<EOF
+cat > "$STATE/empty/nix-clean-homeless" <<'EOF'
 #!/bin/sh
-"$TOOLS/rm" -rf /homeless-shelter
+if command -v rm >/dev/null 2>&1; then
+  rm -rf /homeless-shelter
+  exit 0
+fi
+for candidate in /usr/bin/rm /bin/rm /run/current-system/sw/bin/rm; do
+  if [ -x "$candidate" ]; then
+    "$candidate" -rf /homeless-shelter
+    exit 0
+  fi
+done
+exit 0
 EOF
 chmod +x "$STATE/empty/nix-clean-homeless"
 
@@ -26,6 +36,7 @@ cat > "$STATE/conf/nix.conf" <<'EOF'
 build-users-group =
 experimental-features = nix-command flakes
 sandbox = false
+pre-build-hook = /nix-clean-homeless
 post-build-hook = /nix-clean-homeless
 EOF
 

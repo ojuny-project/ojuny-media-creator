@@ -71,6 +71,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.paned.set_resize_end_child(True)
         self.paned.set_shrink_start_child(False)
         self.paned.set_shrink_end_child(False)
+        self.paned.add_css_class("log-paned")
         self.paned.set_start_child(self.write_section)
         self.paned.set_end_child(self.log_view)
         self.paned.set_position(340)
