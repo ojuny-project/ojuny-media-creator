@@ -11,6 +11,7 @@ BWRAP="$TOOLS/bwrap"
 PROOT="$TOOLS/proot"
 BUSYBOX="$TOOLS/busybox"
 NIX_STORE_BIN="@nixStoreBin@"
+SEED_ID="@appExe@"
 
 mkdir -p "$STATE/nix/var/nix" "$STATE/conf" "$STATE/empty"
 
@@ -20,11 +21,6 @@ cat > "$STATE/empty/nix-clean-homeless" <<EOF
 "$TOOLS/rm" -rf /homeless-shelter
 EOF
 chmod +x "$STATE/empty/nix-clean-homeless"
-
-if [ ! -f "$STATE/initialized" ]; then
-  mkdir -p "$STATE"
-  zstd -d -c "$APPDIR/usr/lib/ojuny-media-creator/store.tar.zst" | tar -xf - -C "$STATE"
-fi
 
 cat > "$STATE/conf/nix.conf" <<'EOF'
 build-users-group =
@@ -82,9 +78,11 @@ run_ns() {
   fi
 }
 
-if [ ! -f "$STATE/initialized" ]; then
+if [ ! -f "$STATE/initialized" ] || [ "$(cat "$STATE/initialized" 2>/dev/null || true)" != "$SEED_ID" ]; then
+  mkdir -p "$STATE"
+  zstd -d -c "$APPDIR/usr/lib/ojuny-media-creator/store.tar.zst" | tar -xf - -C "$STATE"
   run_ns "$NIX_STORE_BIN" --load-db < "$APPDIR/usr/lib/ojuny-media-creator/registration"
-  touch "$STATE/initialized"
+  printf '%s\n' "$SEED_ID" > "$STATE/initialized"
 fi
 
 exec_placeholder() {
