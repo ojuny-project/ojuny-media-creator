@@ -183,6 +183,7 @@
           cp ${./nix/portable-run.sh} $out
           substituteInPlace $out \
             --replace-fail "@appExe@" "${portableApp}/bin/ojuny-media-creator" \
+            --replace-fail "@seedRoot@" "${portableApp}" \
             --replace-fail "@nixStoreBin@" "${pkgs.nix}/bin/nix-store"
           chmod +x $out
         '';

@@ -153,6 +153,9 @@ class BuildEngine:
         clear_portable_homeless()
         return self.runner.run(argv, on_output=on_output, cancel_event=cancel_event, cwd=cwd)
 
+    def collect_garbage(self, on_output=None, cancel_event=None):
+        self._run([self.nix, "store", "gc"], on_output=on_output, cancel_event=cancel_event)
+
     def build_attended(self, product, variant, on_output=None, cancel_event=None):
         attribute = selected_attribute(product, variant, "attended")
         with tempfile.TemporaryDirectory(prefix="ojuny-media-") as tmp:

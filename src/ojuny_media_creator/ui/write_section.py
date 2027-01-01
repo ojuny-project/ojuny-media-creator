@@ -6,7 +6,15 @@ from gi.repository import Gtk
 
 
 class WriteSection(Gtk.Box):
-    def __init__(self, on_write, on_delete, on_clear, on_refresh, on_open_folder=None):
+    def __init__(
+        self,
+        on_write,
+        on_delete,
+        on_clear,
+        on_refresh,
+        on_open_folder=None,
+        on_clean_store=None,
+    ):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.set_vexpand(True)
         self.set_margin_top(8)
@@ -22,11 +30,20 @@ class WriteSection(Gtk.Box):
         heading.set_halign(Gtk.Align.START)
         heading.set_hexpand(True)
         header.append(heading)
+        self.clean_store_button = Gtk.Button(label="Clean store")
+        self.clean_store_button.set_tooltip_text(
+            "Clear cached media and delete unused Nix store paths to free disk space"
+        )
+        if on_clean_store is not None:
+            self.clean_store_button.connect("clicked", lambda _b: on_clean_store())
+        else:
+            self.clean_store_button.set_sensitive(False)
         self.refresh_button = Gtk.Button(label="Refresh")
         self.refresh_button.connect("clicked", lambda _b: on_refresh())
         self.clear_button = Gtk.Button(label="Clear list")
         self.clear_button.add_css_class("destructive-action")
         self.clear_button.connect("clicked", lambda _b: on_clear())
+        header.append(self.clean_store_button)
         header.append(self.refresh_button)
         header.append(self.clear_button)
         self.append(header)

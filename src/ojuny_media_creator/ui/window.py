@@ -62,6 +62,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.on_clear,
             self.refresh,
             self.on_open_folder,
+            self.on_clean_store,
         )
         self.paned = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
         self.paned.set_vexpand(True)
@@ -347,6 +348,64 @@ class MainWindow(Adw.ApplicationWindow):
             "Clear list",
             confirm,
         ).present()
+
+    def on_clean_store(self):
+        def confirm():
+            try:
+                self.cache.clear()
+            except Exception as error:
+                self.show_error("Clean store failed", error)
+                return
+            self.start_clean_store()
+
+        ConfirmWindow(
+            self,
+            "Clean build store",
+            "Clear every cached media entry and delete unused Nix store paths? "
+            "This frees disk space; cached images will need rebuilding.",
+            "Clean store",
+            confirm,
+        ).present()
+
+    def start_clean_store(self):
+        if self.busy:
+            self.show_message("Busy", "A build or write is already running.")
+            return
+        self.busy = True
+        self.build_section.set_enabled(False, False, False, False)
+        self.write_section.set_sensitive(False)
+        self.log_view.clear()
+        self.append_log("== Cleaning Nix store ==\n")
+        cancel = threading.Event()
+        self.current_cancel = cancel
+
+        def thread():
+            try:
+                self.engine.collect_garbage(
+                    on_output=lambda text: self.append_log(text),
+                    cancel_event=cancel,
+                )
+            except BuildCancelled:
+                GLib.idle_add(self._finish_clean, "Store cleanup cancelled")
+            except Exception as error:
+                GLib.idle_add(self._finish_clean, str(error))
+            else:
+                GLib.idle_add(self._finish_clean, None)
+
+        threading.Thread(target=thread, daemon=True).start()
+
+    def _finish_clean(self, error):
+        self.busy = False
+        self.current_cancel = None
+        self.write_section.set_sensitive(True)
+        self.update_actions()
+        if error:
+            self.append_log(f"\nERROR: {error}\n")
+            self.show_error("Clean store failed", error)
+        else:
+            self.append_log("\nStore cleanup complete.\n")
+        self.refresh()
+        return False
 
     def on_write(self, entry):
         try:

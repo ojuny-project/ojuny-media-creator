@@ -13,15 +13,15 @@ BUSYBOX="$TOOLS/busybox"
 NIX_STORE_BIN="@nixStoreBin@"
 SEED_ID="@appExe@"
 
-mkdir -p "$STATE/nix/var/nix" "$STATE/conf" "$STATE/empty"
+mkdir -p "$STATE/nix/var/nix" "$STATE/conf" "$STATE/empty" "$STATE/build"
 
 chmod u+w "$STATE/empty"
 rm -rf "$STATE/empty/homeless-shelter"
-mkdir -p "$STATE/empty/dev" "$STATE/empty/proc" "$STATE/empty/nix" "$STATE/empty/tools"
+mkdir -p "$STATE/empty/dev" "$STATE/empty/proc" "$STATE/empty/nix" "$STATE/empty/tools" "$STATE/empty/build"
 for p in /*; do
   name="${p#/}"
   case "$name" in
-    nix|dev|proc|tools) continue ;;
+    nix|dev|proc|tools|build) continue ;;
   esac
   if [ -d "$p" ]; then
     mkdir -p "$STATE/empty/$name"
@@ -34,6 +34,7 @@ cat > "$STATE/conf/nix.conf" <<'EOF'
 build-users-group =
 experimental-features = nix-command flakes
 sandbox = false
+build-dir = /build
 EOF
 
 export NIX_CONF_DIR="$STATE/conf"
@@ -61,26 +62,26 @@ run_ns() {
     for p in /*; do
       name="${p#/}"
       case "$name" in
-        nix|dev|proc) continue ;;
+        nix|dev|proc|tools|build) continue ;;
       esac
       if [ -e "$p" ]; then
         args+=(--bind "$p" "$p")
       fi
     done
-    args+=(--bind "$STATE/nix" /nix -- "$@")
+    args+=(--bind "$STATE/build" /build --bind "$STATE/nix" /nix -- "$@")
     "${args[@]}"
   else
     args=("$PROOT" -r "$STATE/empty" -b /dev:/dev -b /proc:/proc)
     for p in /*; do
       name="${p#/}"
       case "$name" in
-        nix|dev|proc) continue ;;
+        nix|dev|proc|tools|build) continue ;;
       esac
       if [ -e "$p" ]; then
         args+=(-b "$p:$p")
       fi
     done
-    args+=(-b "$STATE/nix:/nix")
+    args+=(-b "$STATE/build:/build" -b "$STATE/nix:/nix")
     args+=("$@")
     "${args[@]}"
   fi
@@ -92,6 +93,9 @@ if [ ! -f "$STATE/initialized" ] || [ "$(cat "$STATE/initialized" 2>/dev/null ||
   run_ns "$NIX_STORE_BIN" --load-db < "$APPDIR/usr/lib/ojuny-media-creator/registration"
   printf '%s\n' "$SEED_ID" > "$STATE/initialized"
 fi
+
+mkdir -p "$STATE/nix/var/nix/gcroots/auto"
+ln -sfn "@seedRoot@" "$STATE/nix/var/nix/gcroots/auto/ojuny-media-creator-seed"
 
 exec_placeholder() {
   run_ns "@appExe@" "$@"
